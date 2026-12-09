@@ -24,7 +24,7 @@ def union(*ms):
 
 def to_trimesh(man):
     mesh = man.to_mesh()
-    return trimesh.Trimesh(np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts), process=True)
+    return trimesh.Trimesh(np.asarray(mesh.vert_properties)[:, :3], np.asarray(mesh.tri_verts), process=False)   # process=True silently drops zero-area triangles and can open tiny holes
 
 class Part:
     def __init__(self, name, man, color, rotate_for_print=None):
