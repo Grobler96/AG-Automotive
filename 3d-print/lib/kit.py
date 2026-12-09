@@ -23,8 +23,9 @@ def inflate(man, c, k):  # uniform scale about centre c
 
 class Piece:
     def __init__(self, name, bodies):   # bodies: [(label, hexcolor, manifold)] highest priority first
-        self.name = name; self.raw = bodies; self.joints = []
+        self.name = name; self.raw = bodies; self.joints = []; self.collision = None
     def whole(self):
+        if self.collision is not None: return self.collision
         u = self.raw[0][2]
         for _, _, m in self.raw[1:]: u = u + m
         return u
@@ -46,7 +47,7 @@ def finalize(pieces, sockets_on=True):
     """Trim each child by its parents' raw shapes, then add pegs and cut sockets (peg_on decides which side gets the peg)."""
     byname = {p.name: p for p in pieces}; final = {}
     for p in pieces:
-        bodies = tile(p.raw)
+        bodies = tile(p.raw); tiled0 = list(bodies)
         for kind, other, *rest in p.joints:
             trim = rest[-1]
             if (kind == "child" and trim == "child") or (kind == "parent" and trim == "parent"):
@@ -62,7 +63,7 @@ def finalize(pieces, sockets_on=True):
         if sockets_on:
             for sk in sockets: bodies = [(l, c, m - sk) for l, c, m in bodies]
         for pt, g in pegs:
-            probe = S(pt, 1.2, 16); k = int(np.argmin([(m_ + probe).volume() - m_.volume() for _, _, m_ in bodies]))
+            probe = S(pt, 1.2, 16); k = int(np.argmin([(m_ + probe).volume() - m_.volume() for _, _, m_ in tiled0]))
             l, c, m_ = bodies[k]; bodies[k] = (l, c, m_ + g)
         final[p.name] = bodies
     return final
@@ -132,3 +133,48 @@ def write_3mf_components(path, placed):
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
         z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z.writestr("3D/3dmodel.model", model)
+
+
+def fur_scales(man, skip_meshes=(), zmax=None, zmin=None, spacing=3.2, height=0.6, rx=2.9, ry=1.7, sweep=(0, 1.0, -0.35), seed=1):
+    """Overlapping flattened-ellipsoid 'fur' scales over a surface (flowing along `sweep`). Returns the manifold of scales ONLY.
+    Height 0.6 mm and a shallow cap keep every flank <=~35 deg from vertical, so no new overhang trouble.
+    skip_meshes: trimesh meshes of other colour bodies; scales closer than 2 mm to them are skipped (keeps eyes/muzzle clean)."""
+    mesh = to_trimesh(man)
+    area = mesh.area; n = int(area / (spacing*spacing*0.75))
+    pts, fidx = trimesh.sample.sample_surface_even(mesh, n, seed=seed)
+    nrm = mesh.face_normals[fidx]
+    keep = np.ones(len(pts), bool)
+    if zmax is not None: keep &= pts[:, 2] <= zmax
+    if zmin is not None: keep &= pts[:, 2] >= zmin
+    for sm in skip_meshes:
+        _, dist, _ = trimesh.proximity.closest_point(sm, pts); keep &= dist > 2.0
+    sw = np.asarray(sweep, float); sw /= np.linalg.norm(sw)
+    base = m3.Manifold.sphere(1.0, 12).scale([ry, rx, height*1.6])      # long axis = local y (flow direction), local z = surface normal
+    scales = []
+    for p, nn in zip(pts[keep], nrm[keep]):
+        t = sw - nn*(sw @ nn)
+        if np.linalg.norm(t) < 1e-3: continue
+        t /= np.linalg.norm(t); b = np.cross(nn, t)
+        M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2] = b, t, nn; M[:3, 3] = p - nn*height*0.9   # sink most of the dome into the surface
+        scales.append(base.transform(M[:3, :4]))
+    return m3.Manifold.batch_boolean(scales, m3.OpType.Add) if scales else None, len(scales)
+
+
+def fur_tufts(man, skip_meshes=(), zmax=None, zmin=None, spacing=2.7, length=3.4, base_r=1.15, tip_r=0.4, lift=0.9, sweep=(0, 1.0, -0.4), seed=1):
+    """Pointed fur locks (hull of a base sphere and a smaller lifted tip sphere) lying along the surface in the `sweep` direction.
+    Underside of every lock rests on the surface it grows from, and the tip lifts only `lift` mm over `length` mm (~15 deg), so no new overhang."""
+    mesh = to_trimesh(man); n = int(mesh.area / (spacing*spacing*0.8))
+    pts, fidx = trimesh.sample.sample_surface_even(mesh, n, seed=seed); nrm = mesh.face_normals[fidx]
+    keep = np.ones(len(pts), bool)
+    if zmax is not None: keep &= pts[:, 2] <= zmax
+    if zmin is not None: keep &= pts[:, 2] >= zmin
+    for sm in skip_meshes:
+        _, dist, _ = trimesh.proximity.closest_point(sm, pts); keep &= dist > 1.6
+    sw = np.asarray(sweep, float); sw /= np.linalg.norm(sw); locks = []
+    for p, nn in zip(pts[keep], nrm[keep]):
+        t = sw - nn*(sw @ nn)
+        if np.linalg.norm(t) < 0.3: t = np.cross(nn, [1, 0, 0]);
+        t = t/np.linalg.norm(t)
+        a = p - nn*base_r*0.55; b = p + t*length + nn*(lift - base_r*0.55)
+        locks.append(m3.Manifold.batch_hull([S(a, base_r, 10), S(b, tip_r, 8)]))
+    return (m3.Manifold.batch_boolean(locks, m3.OpType.Add) if locks else None), len(locks)
