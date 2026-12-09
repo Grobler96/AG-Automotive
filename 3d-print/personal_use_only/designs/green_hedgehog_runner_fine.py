@@ -6,7 +6,7 @@ import green_hedgehog_runner as G
 from printkit import *; import printkit
 from kit import *; import kit
 
-SEAM = 2.2
+SEAM = 3.6      # > longest tuft (2.8 mm) + tip radius, so fur never reaches a neighbouring piece
 # label -> params. Finer than before: ~1.4 mm spacing, tips ~0.4 mm wide.
 FUR   = dict(spacing=1.45, length=2.5, base_r=0.62, tip_r=0.21, lift=0.65, seg=7)
 FUR_S = dict(spacing=1.30, length=2.0, base_r=0.55, tip_r=0.20, lift=0.55, seg=6)      # arms/legs a touch finer
