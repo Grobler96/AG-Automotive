@@ -99,3 +99,44 @@ def export_3mf(items, path):
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
         z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
         z.writestr("3D/3dmodel.model", model)
+
+# ---------- multi-colour single figure (parts stay in ONE shared coordinate frame) ----------
+def ellipsoid(cx, cy, cz, rx, ry, rz, seg=48):
+    return m3.Manifold.sphere(1.0, seg).scale([rx, ry, rz]).translate([cx, cy, cz])
+
+def tile_priority(named):
+    """named: list of (name, color, manifold) highest priority first. Each part has the higher-priority ones subtracted,
+    so colours tile with NO overlapping volume (avoids double extrusion / ambiguous colour in the slicer)."""
+    out, taken = [], None
+    for name, color, man in named:
+        solid = man if taken is None else man - taken
+        taken = man if taken is None else taken + man
+        out.append((name, color, solid))
+    return out
+
+class FigurePart:
+    """Same interface as Part but keeps the shared assembled position (only the whole figure is dropped to z=0)."""
+    def __init__(self, name, man, color, zshift):
+        self.name, self.color = name, color
+        self.mesh = to_trimesh(man); self.mesh.apply_translation([0, 0, -zshift])
+
+def export_assembled(design, parts, outdir):
+    import os; os.makedirs(f"{outdir}/stl_assembled_frame", exist_ok=True)
+    for p in parts: p.mesh.export(f"{outdir}/stl_assembled_frame/{p.name}.stl")
+    allv = np.vstack([p.mesh.vertices for p in parts]); lo, hi = allv.min(0), allv.max(0)
+    tx, ty = PLATE/2 - (lo[0]+hi[0])/2, PLATE/2 - (lo[1]+hi[1])/2
+    cols = sorted({p.color for p in parts}); cidx = {c: i for i, c in enumerate(cols)}
+    objs, build = [], []
+    for i, p in enumerate(parts, start=2):
+        v, f = p.mesh.vertices, p.mesh.faces
+        vs = "".join(f'<vertex x="{a:.5f}" y="{b:.5f}" z="{c:.5f}"/>' for a, b, c in v)
+        ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f)
+        objs.append(f'<object id="{i}" name="{p.name}" type="model" pid="1" pindex="{cidx[p.color]}"><mesh><vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object>')
+        build.append(f'<item objectid="{i}" transform="1 0 0 0 1 0 0 0 1 {tx:.3f} {ty:.3f} 0"/>')
+    mats = "".join(f'<base name="{c}" displaycolor="{c}"/>' for c in cols)
+    model = ('<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+             f'<resources><basematerials id="1">{mats}</basematerials>{"".join(objs)}</resources><build>{"".join(build)}</build></model>')
+    with zipfile.ZipFile(f"{outdir}/{design}.3mf", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+        z.writestr("3D/3dmodel.model", model)
