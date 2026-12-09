@@ -83,12 +83,17 @@ def build_pieces():
     j(P["leg_back"], P["torso"], (-10.5, 6, 56), (0, -0.3, 1), r=3.6, depth=8.4, trim="parent")
     for k, sx in (("arm_front", -1), ("arm_back", 1)):
         d0 = np.array([-sx*18, -1.0, -6.0]); d0 = d0 - (d0 @ plane[k])*plane[k]          # peg axis lies in the split plane
-        j(P[k], P["torso"], tuple(A[k][0]), tuple(d0), r=4.0, depth=8.0)
+        j(P[k], P["torso"], (A[k][0][0], A[k][0][1], A[k][0][2] - 3.0), tuple(d0), r=3.6, depth=8.0)   # peg low on the shoulder so it stays clear of the head
     j(P["leg_front"], P["base"], (10.5, -26, BASE_TOP), (0, 0, -1), r=4.5, depth=9)
     j(P["hat"], P["head"], (0, 0, 0), (0, 0, 1), r=0)
     for q, root, u in hx:
         j(q, P["head"], tuple(root - u*0.5), tuple(-u), r=3.0, depth=8.0, peg_on="parent")
         j(q, P["hat"], (0, 0, 0), (0, 0, 1), r=0)
+    # keep the front sleeve ~0.3 mm clear of the head (they overlapped by 4 mm3 at the fist/shoulder)
+    hu = P["head"].raw[0][2]
+    for _, _, m_ in P["head"].raw[1:]: hu = hu + m_
+    hu = inflate(hu, (0, -12, 122), 1.01)
+    P["arm_front"].raw = [(l, c, m_ - hu) for l, c, m_ in P["arm_front"].raw]
     return list(P.values()), split, up
 
 class Obj:
