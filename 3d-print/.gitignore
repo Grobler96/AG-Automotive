@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+personal_use_only/output/green_hedgehog_runner_fine/
+personal_use_only/output/*.zip
