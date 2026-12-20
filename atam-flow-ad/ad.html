@@ -1,0 +1,102 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;background:#05060f;overflow:hidden;font-family:"Helvetica Neue",Arial,sans-serif;color:#fff}
+#bg{position:absolute;inset:0}
+.layer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;will-change:transform,opacity}
+.h{font-size:110px;font-weight:800;letter-spacing:-3px;line-height:1.02}
+.sub{font-size:44px;font-weight:500;color:#b9c2ff;margin-top:36px;letter-spacing:1px}
+.grad{background:linear-gradient(90deg,#4df0ff,#7a5cff,#ff4de1);-webkit-background-clip:text;background-clip:text;color:transparent}
+.word{display:inline-block;overflow:hidden;vertical-align:top;padding:0 .08em .12em}
+.word>span{display:inline-block;will-change:transform}
+.logo{font-size:128px;font-weight:900;letter-spacing:6px;white-space:nowrap}
+.card{position:absolute;left:90px;right:90px;height:250px;border-radius:44px;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.16);backdrop-filter:blur(20px);display:flex;align-items:center;padding:0 60px;gap:44px;font-size:64px;font-weight:700;text-align:left}
+.dot{width:110px;height:110px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:58px}
+.phone{position:absolute;width:640px;height:1280px;left:220px;top:310px;border-radius:90px;background:#0b0e1f;border:8px solid #2a2f55;box-shadow:0 0 160px rgba(122,92,255,.55);overflow:hidden}
+.row{position:absolute;left:48px;right:48px;height:150px;border-radius:34px;background:rgba(255,255,255,.08);display:flex;align-items:center;padding:0 36px;gap:28px;font-size:38px;font-weight:600}
+.tick{width:64px;height:64px;border-radius:50%;border:4px solid #4df0ff;flex:none;display:grid;place-items:center;font-size:36px}
+.btn{padding:44px 110px;border-radius:120px;font-size:62px;font-weight:800;background:linear-gradient(90deg,#4df0ff,#7a5cff,#ff4de1);color:#05060f;margin-top:90px}
+</style></head><body>
+<canvas id="bg" width="1080" height="1920"></canvas>
+<div id="s1" class="layer"></div><div id="s2" class="layer"></div><div id="s3" class="layer"></div><div id="s4" class="layer"></div><div id="s5" class="layer"></div>
+<script>
+// ===== COPY: edit these =====
+const COPY={
+ hook:["Still doing it","the slow way?"],
+ brand:"ATAM FLOW",
+ tag:"Move faster. Stay in flow.",
+ cards:[["⚡","One flow."],["✦","Zero friction."],["➜","Built to move."]],
+ phoneTitle:"Your flow",
+ rows:["Plan it","Do it","Done"],
+ cta:"Start your flow",
+ ctaSub:"Link in bio"
+};
+// ===== helpers =====
+const mix=(a,b,f)=>a.map((v,i)=>Math.round(v+(b[i]-v)*f));
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const eo=x=>1-Math.pow(1-x,4), eio=x=>x<.5?8*x*x*x*x:1-Math.pow(-2*x+2,4)/2;
+const eb=x=>{const c1=1.4,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+const $=id=>document.getElementById(id);
+const words=(a,cls="")=>a.map(l=>`<div class="h ${cls}">`+l.split(" ").map(w=>`<span class="word"><span>${w}</span></span>`).join(" ")+`</div>`).join("");
+$("s1").innerHTML=words(COPY.hook);
+$("s2").innerHTML=`<div class="logo" id="logo">${[...COPY.brand].map((c,i,a)=>{const f=i/(a.length-1),col=f<.5?mix([77,240,255],[122,92,255],f*2):mix([122,92,255],[255,77,225],(f-.5)*2);return `<span style="display:inline-block;white-space:pre;color:rgb(${col});text-shadow:0 0 40px rgba(${col},.6)">${c}</span>`}).join("")}</div><div class="sub" id="tag">${COPY.tag}</div>`;
+$("s3").innerHTML=COPY.cards.map((c,i)=>`<div class="card" id="c${i}" style="top:${470+i*340}px"><div class="dot" style="background:${["#4df0ff","#7a5cff","#ff4de1"][i]};color:#05060f">${c[0]}</div>${c[1]}</div>`).join("");
+$("s4").innerHTML=`<div class="phone" id="ph"><div style="position:absolute;top:70px;width:100%;text-align:center;font-size:48px;font-weight:800">${COPY.phoneTitle}</div><div style="position:absolute;left:48px;right:48px;top:170px;height:14px;border-radius:7px;background:rgba(255,255,255,.12)"><div id="bar" style="height:100%;border-radius:7px;width:0;background:linear-gradient(90deg,#4df0ff,#ff4de1)"></div></div>${COPY.rows.map((r,i)=>`<div class="row" id="r${i}" style="top:${260+i*190}px"><div class="tick" id="t${i}"></div>${r}</div>`).join("")}</div>`;
+$("s5").innerHTML=`<div class="logo grad" style="font-size:112px" id="l5">${COPY.brand}</div><div class="btn" id="btn">${COPY.cta}</div><div class="sub" id="cs">${COPY.ctaSub}</div>`;
+// ===== background: flowing ribbons =====
+const cv=$("bg"),g=cv.getContext("2d");
+function bg(t,energy){
+ g.fillStyle="#05060f";g.fillRect(0,0,1080,1920);
+ const cols=[["77,240,255"],["122,92,255"],["255,77,225"]];
+ for(let k=0;k<9;k++){
+  const c=cols[k%3][0],ph=k*.7,amp=120+energy*160;
+  g.beginPath();
+  for(let x=-20;x<=1100;x+=20){
+   const y=960+(k-4)*95*(0.6+energy*.7)+Math.sin(x*.004+t*(.9+energy*1.4)+ph)*amp+Math.sin(x*.011-t*1.3+ph*2)*amp*.35;
+   x===-20?g.moveTo(x,y):g.lineTo(x,y);
+  }
+  g.strokeStyle=`rgba(${c},${.10+energy*.32})`;g.lineWidth=5+energy*14;g.lineCap="round";g.stroke();
+ }
+ const rg=g.createRadialGradient(540,960,50,540,960,1100);rg.addColorStop(0,"rgba(122,92,255,"+(.10+energy*.14)+")");rg.addColorStop(1,"rgba(5,6,15,.7)");
+ g.fillStyle=rg;g.fillRect(0,0,1080,1920);
+}
+// ===== timeline =====
+function show(id,o,tr){const e=$(id);e.style.opacity=o;e.style.transform=tr||""}
+window.render=function(t){
+ // energy curve: calm hook, burst at brand, steady, climax on CTA
+ const energy=t<2.6?.05:t<5?eo(seg(t,2.6,3.4))*1:t<13?.55:1;
+ bg(t,energy*(t>13?1:1));
+ // S1 hook 0-2.8
+ const s1=$("s1");s1.style.opacity=t<2.8?1:0;
+ s1.querySelectorAll(".h").forEach((h,li)=>h.querySelectorAll(".word>span").forEach((w,i)=>{
+  const a=seg(t,.15+li*.35+i*.08,.75+li*.35+i*.08),b=seg(t,2.2,2.8);
+  w.style.transform=`translateY(${(1-eo(a))*130-eio(b)*130}%)`;}));
+ // S2 brand 2.6-5.6
+ const s2=$("s2");const so=t>2.6&&t<5.6?1:0;s2.style.opacity=so;
+ if(so){[...$("logo").children].forEach((c,i)=>{const a=seg(t,2.7+i*.06,3.3+i*.06);c.style.transform=`translateY(${(1-eb(a))*220}px) scale(${.6+.4*eb(a)})`;c.style.opacity=eo(a)});
+  const o=1-seg(t,5.1,5.6);s2.style.opacity=o;
+  $("tag").style.opacity=eo(seg(t,3.7,4.3));$("tag").style.transform=`translateY(${(1-eo(seg(t,3.7,4.3)))*40}px)`;
+  $("logo").style.transform=`scale(${1+seg(t,2.7,5.6)*.06})`;}
+ // S3 cards 5.4-9.2
+ const s3=$("s3");s3.style.opacity=t>5.4&&t<9.2?1:0;
+ if(t>5.4&&t<9.2)COPY.cards.forEach((_,i)=>{const a=seg(t,5.5+i*.45,6.2+i*.45),b=seg(t,8.6,9.2);
+  show("c"+i,1-b,`translateX(${(1-eb(a))*(i%2?-1:1)*1300+b*(i%2?1:-1)*1300}px) rotate(${(1-eo(a))*(i%2?-6:6)}deg)`);});
+ // S4 phone 9-13.2
+ const s4=$("s4");s4.style.opacity=t>9&&t<13.2?1:0;
+ if(t>9&&t<13.2){const a=seg(t,9.1,9.9),b=seg(t,12.6,13.2);
+  $("ph").style.transform=`translateY(${(1-eb(a))*1500+b*-1700}px) rotate(${(1-eo(a))*8}deg) scale(${1+Math.sin(t*1.2)*.01})`;
+  COPY.rows.forEach((_,i)=>{const ra=seg(t,9.8+i*.35,10.4+i*.35),d=seg(t,10.8+i*.8,11.2+i*.8);
+   const r=$("r"+i);r.style.opacity=eo(ra);r.style.transform=`translateX(${(1-eo(ra))*300}px)`;
+   const tk=$("t"+i);tk.textContent=d>0?"✓":"";tk.style.background=d>0?"#4df0ff":"transparent";tk.style.color="#05060f";tk.style.transform=`scale(${d>0?1+Math.sin(d*Math.PI)*.35:1})`;});
+  $("bar").style.width=(eio(seg(t,10.6,12.8))*100)+"%";}
+ // S5 CTA 13-15
+ const s5=$("s5");s5.style.opacity=t>13?1:0;
+ if(t>13){const a=seg(t,13.05,13.7),b=seg(t,13.5,14.1),c=seg(t,13.8,14.4);
+  $("l5").style.transform=`scale(${.7+.3*eb(a)})`;$("l5").style.opacity=eo(a);
+  $("btn").style.transform=`scale(${eb(b)*(1+Math.sin(t*6)*.012)})`;$("btn").style.opacity=eo(b);
+  $("cs").style.opacity=eo(c);}
+ // global fade in/out
+ document.body.style.opacity=Math.min(seg(t,0,.25),1-seg(t,14.8,15));
+};
+render(0);
+</script></body></html>
