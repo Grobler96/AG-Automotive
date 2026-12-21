@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 personal_use_only/output/green_hedgehog_runner_fine/
 personal_use_only/output/*.zip
+
+# Meshy task output: task JSON holds signed asset URLs, so keep it out of git (preview image is committed)
+meshy_output/*.json
+meshy_output/**/*.json
+meshy_output/**/model/
